@@ -308,23 +308,44 @@
     const status = detail.querySelector('[role="status"]');
     const actions = detail.querySelector('.purchase-actions');
     const buttons = [...actions.querySelectorAll('button')];
-    const options = detail.querySelector('select');
-    const variants = product.variants.nodes.filter(variant => variant.availableForSale && Number(variant.price.amount) > 0);
-    if (!variants.length) {
+    const picker = detail.querySelector('.product-variant');
+    const options = picker.querySelector('select');
+    const variants = product.variants.nodes;
+    const available = new Map(variants
+      .filter(variant => variant.availableForSale && Number(variant.price.amount) > 0)
+      .map(variant => [variant.id, variant]));
+    const hasOptions = variants.some(variant => variant.title !== 'Default Title');
+    const hasSize = product.options.some(option => option.name.toLowerCase() === 'size');
+
+    if (hasOptions) {
+      const label = picker.querySelector('label');
+      label.textContent = product.options.length === 1 ? product.options[0].name : 'Options';
+      picker.querySelector('a').hidden = !hasSize;
+      picker.hidden = false;
+      options.required = true;
+      const prompt = new Option(hasSize ? 'Choose a size' : 'Choose an option', '');
+      prompt.disabled = true;
+      options.add(prompt);
+    }
+    for (const variant of variants) {
+      const selectable = available.has(variant.id);
+      const name = selectable ? variant.title : `${variant.title} — Sold out`;
+      const option = new Option(name, variant.id);
+      option.disabled = !selectable;
+      options.add(option);
+    }
+    if (hasOptions) options.selectedIndex = 0;
+    if (!available.size) {
+      options.disabled = true;
       status.textContent = Number(product.priceRange.minVariantPrice.amount) > 0 ? 'Out of stock' : 'Coming soon';
       return;
     }
 
-    for (const variant of variants) {
-      options.add(new Option(variant.title, variant.id));
-    }
-    detail.querySelector('label').hidden = product.variants.nodes.length === 1 && variants[0].title === 'Default Title';
-    options.hidden = detail.querySelector('label').hidden;
-    const showPrice = () => {
-      price.textContent = formatPrice(variants.find(variant => variant.id === options.value).price);
-    };
-    options.addEventListener('change', showPrice);
-    showPrice();
+    options.addEventListener('change', () => {
+      const selection = available.get(options.value);
+      if (selection) price.textContent = formatPrice(selection.price);
+      status.textContent = '';
+    });
     status.textContent = '';
     actions.hidden = false;
 
@@ -333,7 +354,7 @@
     const addLabel = addButton.textContent;
     detail.addEventListener('submit', async event => {
       event.preventDefault();
-      if (addButton.disabled) return;
+      if (addButton.disabled || !available.has(options.value)) return;
       clearTimeout(feedbackTimer);
       addButton.textContent = addLabel;
       const buyNow = event.submitter?.value === 'buy';
@@ -374,6 +395,7 @@
           id
           title
           description
+          options @include(if: $detail) { name }
           featuredImage { url(transform: { maxWidth: 840 }) altText width height }
           priceRange { minVariantPrice { amount currencyCode } maxVariantPrice { amount } }
           images(first: 12) @include(if: $detail) { nodes { url(transform: { maxWidth: 1440 }) altText width height } }

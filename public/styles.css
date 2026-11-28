@@ -15,9 +15,12 @@
 @media(max-width:1040px){.bar{gap:clamp(.7rem,2vw,2rem)}.brand{width:120px}.bar nav{gap:.5rem 1rem}}
 @media(max-width:780px){.shop-tools{margin-left:0;gap:.55rem}.search-link{min-width:36px;min-height:36px}}
 
-.product-checkout label{display:block;font-weight:600;margin-bottom:.4rem}
+.product-variant{width:min(100%,20rem)}
+.product-variant-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;margin-bottom:.4rem}
+.product-variant-heading label{font-weight:600}
+.product-variant-heading a{color:var(--quiet);font-size:.88rem;text-underline-offset:.18em}
 .product-checkout select,.product-checkout button{font:inherit;padding:.65rem .9rem}
-.product-checkout select{max-width:100%;margin-right:.5rem;border:1px solid #826e60;background:white;color:var(--ink)}
+.product-checkout select{width:100%;min-height:44px;border:1px solid #826e60;background:white;color:var(--ink)}
 .product-checkout button{border:0;background:var(--brown);color:white;cursor:pointer}
 .product-checkout button:disabled{opacity:.65;cursor:wait}
 .product-checkout [hidden]{display:none}
