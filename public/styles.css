@@ -14,3 +14,11 @@
 .search-page label{display:block;font-weight:600;margin-bottom:.4rem}.search-page form div{display:flex;gap:.55rem}.search-page input{flex:1;min-width:0;border:1px solid #826e60;padding:.65rem .7rem;font:inherit}.search-page button{border:0;background:#492c21;color:white;padding:.65rem 1rem;font:inherit;cursor:pointer}.search-page #search-status{margin-top:1rem}.search-page ul{list-style:none;padding:0}.search-page li{padding:.75rem 0;border-bottom:1px solid var(--line)}.search-page li p{font-size:.88rem;color:var(--quiet)}
 @media(max-width:1040px){.bar{gap:clamp(.7rem,2vw,2rem)}.brand{width:120px}.bar nav{gap:.5rem 1rem}}
 @media(max-width:780px){.shop-tools{margin-left:0;gap:.55rem}.search-link{min-width:36px;min-height:36px}}
+
+.product-checkout label{display:block;font-weight:600;margin-bottom:.4rem}
+.product-checkout select,.product-checkout button{font:inherit;padding:.65rem .9rem}
+.product-checkout select{max-width:100%;margin-right:.5rem;border:1px solid #826e60;background:white;color:var(--ink)}
+.product-checkout button{border:0;background:var(--brown);color:white;cursor:pointer}
+.product-checkout button:disabled{opacity:.65;cursor:wait}
+.product-checkout [hidden]{display:none}
+.product-checkout [role="status"]:not(:empty){margin-top:.6rem}
