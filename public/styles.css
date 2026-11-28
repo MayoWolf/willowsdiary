@@ -192,3 +192,45 @@
   .cart-page { width: calc(100% - 2rem); }
   .cart-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+.contact-form {
+  display: grid;
+  gap: 1.15rem;
+  margin-top: 1.8rem;
+}
+.contact-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.contact-form label { display: grid; gap: .4rem; font-weight: 600; }
+.contact-form label small { color: var(--quiet); font-size: .82em; font-weight: 400; }
+.contact-form input, .contact-form textarea {
+  width: 100%;
+  padding: .65rem .75rem;
+  border: 1px solid #aa988a;
+  border-radius: 0;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+}
+.contact-form textarea { min-height: 9rem; resize: vertical; }
+.contact-form button {
+  justify-self: start;
+  min-height: 44px;
+  padding: .65rem 1.1rem;
+  border: 0;
+  background: var(--brown);
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+.contact-form button:hover { background: #603c2f; }
+.contact-form :focus-visible { outline: 2px solid var(--brown); outline-offset: 2px; }
+.policy-links { display: flex; flex-wrap: wrap; gap: .6rem 1.1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.policy-links a, .contact-page p a, .policy-page p a { overflow-wrap: anywhere; text-underline-offset: .18em; }
+.policy-page section p + p { margin-top: .7rem; }
+
+@media (max-width: 500px) {
+  .contact-fields { grid-template-columns: minmax(0, 1fr); }
+}
