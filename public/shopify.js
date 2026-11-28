@@ -9,11 +9,11 @@
   const countKey = 'willows-diary-bag-count';
   const bagLink = document.querySelector('.bag-link');
   const badge = bagLink.querySelector('.bag-count');
-  const previewProducts = {
-    'gid://shopify/Product/15523385737512': { path: 'midnight-lace', image: 'midnight-lace.webp' },
-    'gid://shopify/Product/15523385770280': { path: 'wild-hour', image: 'wild-hour.webp' },
-    'gid://shopify/Product/15523385803048': { path: 'last-dance', image: 'last-dance.webp' },
-    'gid://shopify/Product/15523385835816': { path: 'coming-soon' },
+  const productRoutes = {
+    'gid://shopify/Product/15523385737512': 'midnight-lace',
+    'gid://shopify/Product/15523385770280': 'wild-hour',
+    'gid://shopify/Product/15523385803048': 'last-dance',
+    'gid://shopify/Product/15523385835816': 'coming-soon',
   };
   const cartFields = `
     id checkoutUrl totalQuantity
@@ -178,9 +178,8 @@
 
       const rows = lines.map(({ id, quantity, cost, merchandise }) => {
         const { product } = merchandise;
-        const preview = previewProducts[product.id];
-        const thumbnail = merchandise.image?.url ?? product.featuredImage?.url ??
-          (preview?.image ? `/assets/${preview.image}` : null);
+        const route = productRoutes[product.id];
+        const thumbnail = merchandise.image?.url ?? product.featuredImage?.url;
         const row = document.createElement('li');
 
         const frame = document.createElement('div');
@@ -198,9 +197,9 @@
 
         const details = document.createElement('div');
         details.className = 'cart-details';
-        const title = document.createElement(preview ? 'a' : 'strong');
+        const title = document.createElement(route ? 'a' : 'strong');
         title.className = 'cart-product-name';
-        if (preview) title.href = `/products/${preview.path}/`;
+        if (route) title.href = `/products/${route}/`;
         title.textContent = product.title;
         const variation = document.createElement('p');
         const option = merchandise.title === 'Default Title' ? '' : `${merchandise.title} · `;
@@ -375,9 +374,9 @@
           id
           title
           description
-          featuredImage { url altText }
-          priceRange { minVariantPrice { amount currencyCode } }
-          images(first: 12) @include(if: $detail) { nodes { url altText } }
+          featuredImage { url(transform: { maxWidth: 840 }) altText width height }
+          priceRange { minVariantPrice { amount currencyCode } maxVariantPrice { amount } }
+          images(first: 12) @include(if: $detail) { nodes { url(transform: { maxWidth: 1440 }) altText width height } }
           variants(first: 250) @include(if: $detail) {
             nodes { id title availableForSale price { amount currencyCode } }
           }
@@ -395,17 +394,27 @@
       const portrait = element.querySelector('[data-product-image]');
 
       title.textContent = product.title;
-      if (description && product.description) description.textContent = product.description;
-      if (price && Number(product.priceRange.minVariantPrice.amount) > 0) {
-        price.textContent = formatPrice(product.priceRange.minVariantPrice);
+      if (description) description.textContent = product.description;
+      if (price) {
+        const { minVariantPrice, maxVariantPrice } = product.priceRange;
+        if (Number(minVariantPrice.amount) > 0) {
+          const prefix = Number(maxVariantPrice.amount) > Number(minVariantPrice.amount) ? 'From ' : '';
+          price.textContent = prefix + formatPrice(minVariantPrice);
+        } else {
+          price.textContent = 'Price coming soon';
+        }
       }
       if (portrait && product.featuredImage) {
-        const images = detail ? product.images.nodes : [product.featuredImage];
+        const images = product.images?.nodes.length ? product.images.nodes : [product.featuredImage];
         for (const [imageIndex, image] of images.entries()) {
           const img = document.createElement('img');
           img.src = image.url;
           img.alt = image.altText || product.title;
           img.decoding = 'async';
+          if (image.width && image.height) {
+            img.width = image.width;
+            img.height = image.height;
+          }
           if (imageIndex === 0) {
             portrait.replaceChildren(img);
           } else {
