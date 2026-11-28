@@ -6,6 +6,15 @@
   const detail = document.querySelector('[data-shopify-checkout]');
   const cartPage = document.querySelector('[data-shopify-cart]');
   const cartKey = 'willows-diary-shopify-cart';
+  const countKey = 'willows-diary-bag-count';
+  const bagLink = document.querySelector('.bag-link');
+  const badge = bagLink.querySelector('.bag-count');
+  const previewProducts = {
+    'gid://shopify/Product/15523385737512': { path: 'midnight-lace', image: 'midnight-lace.webp' },
+    'gid://shopify/Product/15523385770280': { path: 'wild-hour', image: 'wild-hour.webp' },
+    'gid://shopify/Product/15523385803048': { path: 'last-dance', image: 'last-dance.webp' },
+    'gid://shopify/Product/15523385835816': { path: 'coming-soon' },
+  };
   const cartFields = `
     id checkoutUrl totalQuantity
     cost { subtotalAmount { amount currencyCode } totalAmount { amount } }
@@ -16,7 +25,8 @@
         merchandise {
           ... on ProductVariant {
             id title availableForSale price { amount }
-            product { title }
+            image { url(transform: { maxWidth: 240 }) }
+            product { id title featuredImage { url(transform: { maxWidth: 240 }) } }
           }
         }
       }
@@ -49,6 +59,54 @@
 
   function withCartLock(action) {
     return navigator.locks ? navigator.locks.request(cartKey, action) : action();
+  }
+
+  function renderBagCount(count) {
+    badge.textContent = count;
+    bagLink.setAttribute('aria-label', `Shopping bag, ${count} ${count === 1 ? 'item' : 'items'}`);
+  }
+
+  function saveBagCount(cart) {
+    const count = cart?.totalQuantity ?? 0;
+    renderBagCount(count);
+    localStorage.setItem(countKey, String(count));
+  }
+
+  async function refreshBagCount() {
+    try {
+      await withCartLock(async () => {
+        const id = localStorage.getItem(cartKey);
+        if (!id) {
+          saveBagCount(null);
+          return;
+        }
+        const { cart } = await storefront('query BagCount($id: ID!) { cart(id: $id) { totalQuantity } }', { id });
+        if (localStorage.getItem(cartKey) !== id) return;
+        if (!cart) localStorage.removeItem(cartKey);
+        saveBagCount(cart);
+      });
+    } catch {
+      // Keep the last known count if Shopify or browser storage is temporarily unavailable.
+    }
+  }
+
+  function showSavedBagCount() {
+    try {
+      renderBagCount(localStorage.getItem(cartKey) ? Number(localStorage.getItem(countKey)) || 0 : 0);
+    } catch {
+      renderBagCount(0);
+    }
+  }
+
+  showSavedBagCount();
+  window.addEventListener('storage', event => {
+    if (event.key === countKey || event.key === cartKey || event.key === null) showSavedBagCount();
+  });
+  if (!cartPage) {
+    void refreshBagCount();
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) void refreshBagCount();
+    });
   }
 
   async function loadCart() {
@@ -92,18 +150,20 @@
 
     const { cart, userErrors, warnings } = result;
     if (cart) localStorage.setItem(cartKey, cart.id);
+    saveBagCount(cart ?? current);
     const addedQuantity = cart?.lines.nodes.find(line => line.merchandise.id === variant)?.quantity ?? 0;
     const message = userErrors[0]?.message || warnings[0]?.message;
-    return addedQuantity > previousQuantity
-      ? message || 'Added to your cart.'
-      : message || 'This item could not be added. Check the available stock.';
+    const added = addedQuantity > previousQuantity;
+    return { added, message: message || (added ? '' : 'This item could not be added. Check the available stock.') };
   }
 
   if (cartPage) {
     const status = cartPage.querySelector('[role="status"]');
     const items = cartPage.querySelector('.cart-items');
+    const layout = cartPage.querySelector('.cart-layout');
+    const empty = cartPage.querySelector('.cart-empty');
     const summary = cartPage.querySelector('.cart-summary');
-    const checkout = cartPage.querySelector('.cart-checkout');
+    const checkout = summary.querySelector('.cart-checkout');
 
     function canCheckout(cart) {
       const lines = cart?.lines.nodes ?? [];
@@ -117,42 +177,71 @@
       const isReady = canCheckout(cart);
 
       const rows = lines.map(({ id, quantity, cost, merchandise }) => {
+        const { product } = merchandise;
+        const preview = previewProducts[product.id];
+        const thumbnail = merchandise.image?.url ?? product.featuredImage?.url ??
+          (preview?.image ? `/assets/${preview.image}` : null);
         const row = document.createElement('li');
-        const text = document.createElement('p');
-        const title = document.createElement('strong');
-        const option = merchandise.title === 'Default Title' ? '' : ` · ${merchandise.title}`;
-        title.textContent = merchandise.product.title;
-        text.append(title, `${option} · Qty ${quantity} · ${formatPrice(cost.totalAmount)}`);
+
+        const frame = document.createElement('div');
+        frame.className = 'cart-thumbnail';
+        if (thumbnail) {
+          const image = document.createElement('img');
+          image.src = thumbnail;
+          image.alt = '';
+          image.width = 96;
+          image.height = 128;
+          frame.append(image);
+        } else {
+          frame.textContent = 'Photo coming soon';
+        }
+
+        const details = document.createElement('div');
+        details.className = 'cart-details';
+        const title = document.createElement(preview ? 'a' : 'strong');
+        title.className = 'cart-product-name';
+        if (preview) title.href = `/products/${preview.path}/`;
+        title.textContent = product.title;
+        const variation = document.createElement('p');
+        const option = merchandise.title === 'Default Title' ? '' : `${merchandise.title} · `;
+        variation.textContent = `${option}Qty ${quantity}`;
+
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.dataset.cartLine = id;
-        remove.setAttribute('aria-label', `Remove ${merchandise.product.title}${option}`);
+        remove.setAttribute('aria-label', `Remove ${product.title}${option ? ` (${merchandise.title})` : ''}`);
         remove.textContent = 'Remove';
-        row.append(text, remove);
+        details.append(title, variation, remove);
+
+        const price = document.createElement('p');
+        price.className = 'cart-line-price';
+        price.textContent = formatPrice(cost.totalAmount);
+        row.append(frame, details, price);
         return row;
       });
 
       items.replaceChildren(...rows);
-      summary.hidden = !lines.length;
+      saveBagCount(cart);
+      layout.hidden = !lines.length;
+      empty.hidden = Boolean(lines.length);
       checkout.hidden = !isReady;
       checkout.removeAttribute('href');
       if (lines.length) summary.querySelector('[data-cart-subtotal]').textContent = formatPrice(cart.cost.subtotalAmount);
       if (isReady) checkout.href = checkoutAddress(cart.checkoutUrl);
-      const availability = !lines.length ? 'Your shopping bag is empty.' :
-        isReady ? '' : 'Remove unavailable items before checking out.';
-      status.textContent = [message, availability].filter(Boolean).join(' ');
+      status.textContent = message || (lines.length && !isReady ? 'Remove unavailable items before checking out.' : '');
     }
 
     items.addEventListener('click', async event => {
       const remove = event.target.closest('button[data-cart-line]');
       if (!remove || items.getAttribute('aria-busy') === 'true') return;
       items.setAttribute('aria-busy', 'true');
-      status.textContent = 'Updating your bag…';
+      remove.disabled = true;
+      status.textContent = '';
       try {
         await withCartLock(async () => {
           const cart = await loadCart();
           if (!cart?.lines.nodes.some(line => line.id === remove.dataset.cartLine)) {
-            renderCart(cart, 'Your bag has been updated.');
+            renderCart(cart);
             return;
           }
           const { cartLinesRemove: result } = await storefront(`
@@ -164,13 +253,15 @@
               }
             }
           `, { cart: cart.id, line: remove.dataset.cartLine });
-          renderCart(result.cart ?? cart, result.userErrors[0]?.message || result.warnings[0]?.message || 'Item removed.');
+          renderCart(result.cart ?? cart, result.userErrors[0]?.message || result.warnings[0]?.message);
         });
       } catch {
         status.textContent = 'The item could not be removed. Please try again.';
       } finally {
         items.removeAttribute('aria-busy');
-        status.focus();
+        remove.disabled = false;
+        const focusTarget = status.textContent ? status : items.querySelector('button') || empty.querySelector('a');
+        focusTarget.focus();
       }
     });
 
@@ -179,7 +270,8 @@
       event.preventDefault();
       if (openingCheckout) return;
       openingCheckout = true;
-      status.textContent = 'Opening Shopify checkout…';
+      checkout.setAttribute('aria-disabled', 'true');
+      status.textContent = '';
       try {
         await withCartLock(async () => {
           const cart = await loadCart();
@@ -187,18 +279,18 @@
             window.location.assign(checkoutAddress(cart.checkoutUrl));
           } else {
             renderCart(cart);
-            status.focus();
+            (status.textContent ? status : empty.querySelector('a')).focus();
           }
         });
       } catch {
         status.textContent = 'Checkout is temporarily unavailable. Please try again.';
       } finally {
         openingCheckout = false;
+        checkout.removeAttribute('aria-disabled');
       }
     });
 
     const refresh = async () => {
-      status.textContent = 'Loading your shopping bag…';
       try {
         const cart = await loadCart();
         renderCart(cart);
@@ -217,7 +309,6 @@
     const status = detail.querySelector('[role="status"]');
     const actions = detail.querySelector('.purchase-actions');
     const buttons = [...actions.querySelectorAll('button')];
-    const viewCart = detail.querySelector('.cart-feedback');
     const options = detail.querySelector('select');
     const variants = product.variants.nodes.filter(variant => variant.availableForSale && Number(variant.price.amount) > 0);
     if (!variants.length) {
@@ -238,13 +329,18 @@
     status.textContent = '';
     actions.hidden = false;
 
+    let feedbackTimer;
+    const addButton = buttons[0];
+    const addLabel = addButton.textContent;
     detail.addEventListener('submit', async event => {
       event.preventDefault();
-      if (buttons[0].disabled) return;
+      if (addButton.disabled) return;
+      clearTimeout(feedbackTimer);
+      addButton.textContent = addLabel;
       const buyNow = event.submitter?.value === 'buy';
       const variant = options.value;
       buttons.forEach(button => { button.disabled = true; });
-      status.textContent = buyNow ? 'Opening Shopify checkout…' : 'Adding to your cart…';
+      status.textContent = '';
 
       try {
         if (buyNow) {
@@ -255,8 +351,12 @@
           }
           window.location.assign(checkoutAddress(cart.checkoutUrl));
         } else {
-          status.textContent = await withCartLock(() => addToCart(variant));
-          viewCart.hidden = !localStorage.getItem(cartKey);
+          const { added, message } = await withCartLock(() => addToCart(variant));
+          status.textContent = message;
+          if (added) {
+            addButton.textContent = 'Added to cart';
+            feedbackTimer = setTimeout(() => { addButton.textContent = addLabel; }, 1600);
+          }
         }
       } catch {
         status.textContent = buyNow ? 'Checkout is temporarily unavailable. Please try again.' : 'Your cart could not be updated. Please try again.';
@@ -266,6 +366,7 @@
     });
   }
 
+  if (!products.length) return;
   const ids = products.map(element => `gid://shopify/Product/${element.dataset.shopifyProduct}`);
   storefront(`
     query StorefrontProducts($ids: [ID!]!, $detail: Boolean!) {
