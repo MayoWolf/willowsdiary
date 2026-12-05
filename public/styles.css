@@ -252,19 +252,6 @@
   background: transparent;
   cursor: zoom-in;
 }
-.product-image-zoom::after {
-  content: "+";
-  position: absolute;
-  inset: auto .65rem .65rem auto;
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 50%;
-  background: white;
-  color: var(--brown);
-  font: 1.25rem/1 DM, system-ui, sans-serif;
-}
 .product-image-zoom:focus-visible {
   outline: 3px solid var(--brown);
   outline-offset: -4px;
