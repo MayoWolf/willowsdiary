@@ -386,6 +386,59 @@
     });
   }
 
+  function renderGallery(portrait, images, title) {
+    const gallery = portrait.parentElement;
+    const viewer = document.createElement('dialog');
+    viewer.className = 'image-viewer';
+    viewer.setAttribute('aria-labelledby', 'product-viewer-title');
+    viewer.innerHTML = `
+      <div class="image-viewer-content">
+        <h2 class="sr-only" id="product-viewer-title"></h2>
+        <button class="image-viewer-close" type="button" aria-label="Close image viewer" autofocus>×</button>
+        <img alt="">
+      </div>
+    `;
+    const heading = viewer.querySelector('h2');
+    const enlarged = viewer.querySelector('img');
+    const close = viewer.querySelector('button');
+    let opener;
+    close.addEventListener('click', () => viewer.close());
+    viewer.addEventListener('close', () => {
+      enlarged.removeAttribute('src');
+      opener?.focus();
+    });
+    document.body.append(viewer);
+
+    for (const [index, image] of images.entries()) {
+      const frame = index === 0 ? portrait : document.createElement('figure');
+      frame.className = portrait.className;
+      const thumbnail = document.createElement('img');
+      thumbnail.src = image.url;
+      thumbnail.alt = '';
+      thumbnail.decoding = 'async';
+      if (image.width && image.height) {
+        thumbnail.width = image.width;
+        thumbnail.height = image.height;
+      }
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'product-image-zoom';
+      trigger.setAttribute('aria-haspopup', 'dialog');
+      trigger.setAttribute('aria-label', `Enlarge photo ${index + 1} of ${images.length}: ${image.altText || title}`);
+      trigger.append(thumbnail);
+      trigger.addEventListener('click', () => {
+        opener = trigger;
+        heading.textContent = `${title}, photo ${index + 1} of ${images.length}`;
+        enlarged.alt = image.altText || title;
+        enlarged.src = image.fullUrl || image.url;
+        viewer.showModal();
+        close.focus();
+      });
+      frame.replaceChildren(trigger);
+      if (index !== 0) gallery.append(frame);
+    }
+  }
+
   if (!products.length) return;
   const ids = products.map(element => `gid://shopify/Product/${element.dataset.shopifyProduct}`);
   storefront(`
@@ -398,7 +451,7 @@
           options @include(if: $detail) { name }
           featuredImage { url(transform: { maxWidth: 840 }) altText width height }
           priceRange { minVariantPrice { amount currencyCode } maxVariantPrice { amount } }
-          images(first: 12) @include(if: $detail) { nodes { url(transform: { maxWidth: 1440 }) altText width height } }
+          images(first: 250) @include(if: $detail) { nodes { url(transform: { maxWidth: 840 }) fullUrl: url altText width height } }
           variants(first: 250) @include(if: $detail) {
             nodes { id title availableForSale price { amount currencyCode } }
           }
@@ -426,26 +479,19 @@
           price.textContent = 'Price coming soon';
         }
       }
-      if (portrait && product.featuredImage) {
-        const images = product.images?.nodes.length ? product.images.nodes : [product.featuredImage];
-        for (const [imageIndex, image] of images.entries()) {
-          const img = document.createElement('img');
-          img.src = image.url;
-          img.alt = image.altText || product.title;
-          img.decoding = 'async';
-          if (image.width && image.height) {
-            img.width = image.width;
-            img.height = image.height;
-          }
-          if (imageIndex === 0) {
-            portrait.replaceChildren(img);
-          } else {
-            const frame = document.createElement('figure');
-            frame.className = portrait.className;
-            frame.append(img);
-            portrait.parentElement.append(frame);
-          }
+      if (portrait && detail && product.images.nodes.length) {
+        renderGallery(portrait, product.images.nodes, product.title);
+      } else if (portrait && product.featuredImage) {
+        const image = product.featuredImage;
+        const img = document.createElement('img');
+        img.src = image.url;
+        img.alt = image.altText || product.title;
+        img.decoding = 'async';
+        if (image.width && image.height) {
+          img.width = image.width;
+          img.height = image.height;
         }
+        portrait.replaceChildren(img);
       }
       if (detail) {
         document.title = `${product.title} | Willow’s Diary`;
